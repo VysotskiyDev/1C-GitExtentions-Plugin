@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <AssemblyName>GitExtensions.OneC.Ibcmd</AssemblyName>
+    <RootNamespace>GitExtensions.OneC.Ibcmd</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Icons\onec-tools-icon.ico" LogicalName="GitExtensions.OneC.Ibcmd.Resources.Icons.onec-tools-icon.ico" />
+    <EmbeddedResource Include="Resources\Icons\import-arrow.png" LogicalName="GitExtensions.OneC.Ibcmd.Resources.Icons.import-arrow.png" />
+    <EmbeddedResource Include="Resources\Icons\export-arrow.png" LogicalName="GitExtensions.OneC.Ibcmd.Resources.Icons.export-arrow.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="GitExtensions.Extensibility">
+      <HintPath>$(GitExtensionsPath)\GitExtensions.Extensibility.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="GitUIPluginInterfaces">
+      <HintPath>$(GitExtensionsPath)\GitUIPluginInterfaces.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

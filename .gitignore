@@ -1,0 +1,22 @@
+# .NET build output
+**/bin/
+**/obj/
+artifacts/
+
+# Packaged releases
+*.zip
+
+# IDE and user-specific files
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Operating system files
+Thumbs.db
+.DS_Store
+
+# Local Codex/agent configuration
+.agents/
+.codex/
