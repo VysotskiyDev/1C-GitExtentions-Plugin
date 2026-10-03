@@ -798,9 +798,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
     private sealed class OperationPickerForm : Form
     {
         private const int FormWidth = 800;
-        private const int FormHeight = 315;
-        private const int LeftMargin = 14;
-        private const int ContentWidth = 774;
+        private const int FormHeight = 420;
 
         public OneCOperation? SelectedOperation { get; private set; }
         public string? SelectedDatabasePath { get; private set; }
@@ -819,15 +817,18 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             IReadOnlyDictionary<string, string> savedBranchInfobases,
             RepositoryInfobaseFilter repositoryFilter)
         {
+            AutoScaleDimensions = new SizeF(96, 96);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Text = "1C Tools";
             StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.Sizable;
             MinimizeBox = false;
             MaximizeBox = false;
             ShowIcon = false;
             ShowInTaskbar = false;
             ApplyPluginIcon(this);
             ClientSize = new Size(FormWidth, FormHeight);
+            MinimumSize = new Size(650, 200);
 
             var exportOperation = FindOperation(operations, "Export to git");
             var importOperation = FindOperation(operations, "Import and apply");
@@ -841,6 +842,24 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             tabControl.TabPages.Add(CreateImportPage(configuration, discoveredInfobases, branches, importOperation, savedUserNames, savedBranchInfobases, repositoryFilter));
             tabControl.TabPages.Add(CreateExportPage(configuration, discoveredInfobases, branches, exportOperation, savedUserNames, savedBranchInfobases, repositoryFilter));
             Controls.Add(tabControl);
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            var tabs = (TabControl)Controls[0];
+            var contentHeight = 0;
+            foreach (TabPage page in tabs.TabPages)
+            {
+                var layout = GetPageLayout(page);
+                contentHeight = Math.Max(contentHeight,
+                    layout.GetPreferredSize(new Size(tabs.DisplayRectangle.Width, 0)).Height);
+            }
+
+            var tabFrameHeight = tabs.Height - tabs.DisplayRectangle.Height;
+            var windowFrameHeight = Height - ClientSize.Height;
+            var availableHeight = Screen.FromControl(this).WorkingArea.Height - windowFrameHeight;
+            ClientSize = new Size(ClientSize.Width, Math.Min(contentHeight + tabFrameHeight, availableHeight));
         }
 
         private TabPage CreateExportPage(
@@ -861,14 +880,14 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 GetPreferredDatabasePath(configuration.DatabasePath, branchComboBox, savedBranchInfobases),
                 repositoryFilter.Enabled,
                 GetSelectedGroupPath(groupComboBox));
-            AddGroupFilterRow(settingsGroupBox, 132, repositoryFilter.Enabled, groupComboBox, alignWithFromField: true, out var groupFilterCheckBox);
-            AddAuthRow(page, 180, GetSavedUserName(baseComboBox, savedUserNames), out var userNameTextBox, out var passwordTextBox);
+            AddGroupFilterRow(settingsGroupBox, repositoryFilter.Enabled, groupComboBox, alignWithFromField: true, out var groupFilterCheckBox);
+            AddAuthRow(page, GetSavedUserName(baseComboBox, savedUserNames), out var userNameTextBox, out var passwordTextBox);
             baseComboBox.SelectedIndexChanged += (_, _) => userNameTextBox.Text = GetSavedUserName(baseComboBox, savedUserNames);
             branchComboBox.SelectedIndexChanged += (_, _) => SelectSavedInfobaseForBranch(baseComboBox, branchComboBox, savedBranchInfobases);
             groupFilterCheckBox.CheckedChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             groupComboBox.SelectedIndexChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             AddRepositoryRow(settingsGroupBox, configuration.WorkingDirectory);
-            AddFromToRow(settingsGroupBox, 78, "Base", baseComboBox, "Branch", branchComboBox);
+            AddFromToRow(settingsGroupBox, "Base", baseComboBox, "Branch", branchComboBox);
             AddCommandButtons(page, "Export", operation, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
             return page;
         }
@@ -891,186 +910,221 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 GetPreferredDatabasePath(configuration.DatabasePath, branchComboBox, savedBranchInfobases),
                 repositoryFilter.Enabled,
                 GetSelectedGroupPath(groupComboBox));
-            AddGroupFilterRow(settingsGroupBox, 132, repositoryFilter.Enabled, groupComboBox, alignWithFromField: false, out var groupFilterCheckBox);
-            AddAuthRow(page, 180, GetSavedUserName(baseComboBox, savedUserNames), out var userNameTextBox, out var passwordTextBox);
+            AddGroupFilterRow(settingsGroupBox, repositoryFilter.Enabled, groupComboBox, alignWithFromField: false, out var groupFilterCheckBox);
+            AddAuthRow(page, GetSavedUserName(baseComboBox, savedUserNames), out var userNameTextBox, out var passwordTextBox);
             baseComboBox.SelectedIndexChanged += (_, _) => userNameTextBox.Text = GetSavedUserName(baseComboBox, savedUserNames);
             branchComboBox.SelectedIndexChanged += (_, _) => SelectSavedInfobaseForBranch(baseComboBox, branchComboBox, savedBranchInfobases);
             groupFilterCheckBox.CheckedChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             groupComboBox.SelectedIndexChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             AddRepositoryRow(settingsGroupBox, configuration.WorkingDirectory);
-            AddFromToRow(settingsGroupBox, 78, "Branch", branchComboBox, "Base", baseComboBox);
+            AddFromToRow(settingsGroupBox, "Branch", branchComboBox, "Base", baseComboBox);
             AddCommandButtons(page, "Import", operation, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
             return page;
         }
 
         private static TabPage CreateTabPage(string text)
         {
-            return new TabPage(text)
+            var page = new TabPage(text)
             {
-                BackColor = SystemColors.Control
+                BackColor = SystemColors.Control,
+                AutoScroll = true
             };
+            var layout = CreateLayout(1, 3);
+            layout.Dock = DockStyle.Top;
+            layout.Padding = new Padding(10, 10, 10, 4);
+            page.Controls.Add(layout);
+            return page;
+        }
+
+        private static TableLayoutPanel CreateLayout(int columns, int rows)
+        {
+            var layout = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill,
+                ColumnCount = columns,
+                RowCount = rows,
+                Margin = Padding.Empty
+            };
+            for (var column = 0; column < columns; column++)
+            {
+                layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
+            }
+            for (var row = 0; row < rows; row++)
+            {
+                layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            }
+            return layout;
+        }
+
+        private static TableLayoutPanel GetPageLayout(Control page)
+        {
+            return (TableLayoutPanel)page.Controls[0];
+        }
+
+        private static TableLayoutPanel GetSettingsLayout(Control groupBox)
+        {
+            return (TableLayoutPanel)groupBox.Controls[0];
         }
 
         private static GroupBox AddSettingsGroupBox(Control parent, string text)
         {
             var groupBox = new GroupBox
             {
-                Location = new Point(10, 10),
-                Size = new Size(778, 165),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12, 8, 12, 10),
+                Margin = new Padding(0, 0, 0, 8),
                 Text = text
             };
-            parent.Controls.Add(groupBox);
+            groupBox.Controls.Add(CreateLayout(1, 3));
+            GetPageLayout(parent).Controls.Add(groupBox, 0, 0);
             return groupBox;
+        }
+
+        private static Label CreateCaption(string text)
+        {
+            return new Label
+            {
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(3, 3, 3, 4),
+                Text = text
+            };
+        }
+
+        private static Panel PrepareInput(Control input)
+        {
+            // ComboBox ignores MinimumSize.Height; reserve its preferred height in the container.
+            var container = new Panel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(3)
+            };
+            input.Dock = DockStyle.Top;
+            input.Margin = Padding.Empty;
+            container.Controls.Add(input);
+            void UpdateMinimumHeight()
+            {
+                var height = input is ComboBox comboBox ? comboBox.PreferredHeight
+                    : input is TextBox textBox ? textBox.PreferredHeight
+                    : input.GetPreferredSize(Size.Empty).Height;
+                container.MinimumSize = new Size(100, height);
+            }
+            input.FontChanged += (_, _) => UpdateMinimumHeight();
+            input.SizeChanged += (_, _) => UpdateMinimumHeight();
+            UpdateMinimumHeight();
+            return container;
         }
 
         private static void AddRepositoryRow(Control parent, string repositoryPath)
         {
-            var label = new Label
-            {
-                AutoSize = false,
-                Location = new Point(14, 22),
-                Size = new Size(754, 18),
-                Text = "Repository",
-                ForeColor = SystemColors.GrayText,
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-            parent.Controls.Add(label);
-            AddReadOnlyTextRow(parent, 40, repositoryPath, enabled: false);
-        }
-
-        private static void AddReadOnlyTextRow(Control parent, int top, string value, bool enabled)
-        {
+            var row = CreateLayout(1, 2);
+            row.Margin = new Padding(0, 0, 0, 8);
+            var label = CreateCaption("Repository");
+            label.ForeColor = SystemColors.GrayText;
+            row.Controls.Add(label, 0, 0);
             var comboBox = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                FlatStyle = FlatStyle.Standard,
-                DropDownWidth = ContentWidth,
-                Enabled = enabled
+                Dock = DockStyle.Fill,
+                Enabled = false
             };
-            comboBox.Items.Add(value);
+            comboBox.Items.Add(repositoryPath);
             comboBox.SelectedIndex = 0;
-            comboBox.Location = new Point(LeftMargin, top);
-            comboBox.Size = new Size(754, 23);
-            comboBox.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-            parent.Controls.Add(comboBox);
+            row.Controls.Add(PrepareInput(comboBox), 0, 1);
+            GetSettingsLayout(parent).Controls.Add(row, 0, 0);
         }
 
         private static void AddFromToRow(
             Control parent,
-            int top,
             string fromLabel,
             ComboBox fromComboBox,
             string toLabel,
             ComboBox toComboBox)
         {
-            AddFieldCaption(parent, new Point(60, top), fromLabel);
-            AddFieldCaption(parent, new Point(430, top), toLabel);
-            AddInlineLabel(parent, new Point(LeftMargin, top + 20), "From", 42);
-            AddInlineLabel(parent, new Point(402, top + 20), "To", 24);
-            AddComboBox(parent, fromComboBox, new Point(60, top + 18), new Size(322, 23));
-            AddComboBox(parent, toComboBox, new Point(430, top + 18), new Size(338, 23));
+            var row = CreateLayout(2, 1);
+            row.Margin = new Padding(0, 0, 0, 8);
+            row.Controls.Add(CreateDirectionField("From", fromLabel, fromComboBox), 0, 0);
+            row.Controls.Add(CreateDirectionField("To", toLabel, toComboBox), 1, 0);
+            GetSettingsLayout(parent).Controls.Add(row, 0, 1);
         }
 
-        private static void AddFieldCaption(Control parent, Point location, string text)
+        private static TableLayoutPanel CreateDirectionField(string direction, string caption, ComboBox comboBox)
         {
-            parent.Controls.Add(new Label
-            {
-                AutoSize = false,
-                Location = location,
-                Size = new Size(240, 18),
-                Text = text,
-                TextAlign = ContentAlignment.MiddleLeft
-            });
-        }
-
-        private static void AddInlineLabel(Control parent, Point location, string text, int width)
-        {
-            parent.Controls.Add(new Label
-            {
-                AutoSize = false,
-                Location = location,
-                Size = new Size(width, 23),
-                Text = text,
-                TextAlign = ContentAlignment.MiddleLeft
-            });
-        }
-
-        private static void AddComboBox(Control parent, ComboBox comboBox, Point location, Size size)
-        {
-            comboBox.Location = location;
-            comboBox.Size = size;
-            comboBox.DropDownWidth = Math.Max(comboBox.DropDownWidth, size.Width);
-            comboBox.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-            parent.Controls.Add(comboBox);
+            var field = CreateLayout(2, 2);
+            field.ColumnStyles[0] = new ColumnStyle(SizeType.AutoSize);
+            field.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 100);
+            field.Controls.Add(CreateCaption(caption), 1, 0);
+            field.Controls.Add(CreateCaption(direction), 0, 1);
+            field.Controls.Add(PrepareInput(comboBox), 1, 1);
+            return field;
         }
 
         private static void AddGroupFilterRow(
             Control parent,
-            int top,
             bool enabled,
             ComboBox groupComboBox,
             bool alignWithFromField,
             out CheckBox groupFilterCheckBox)
         {
-            var checkBoxX = alignWithFromField ? LeftMargin : 402;
-            var comboBoxX = alignWithFromField ? 112 : 500;
-            var comboBoxWidth = alignWithFromField ? 270 : 268;
-
+            var row = CreateLayout(2, 1);
+            var filter = CreateLayout(2, 1);
+            filter.ColumnStyles[0] = new ColumnStyle(SizeType.AutoSize);
+            filter.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 100);
             var checkBox = new CheckBox
             {
-                AutoSize = false,
-                Location = new Point(checkBoxX, top + 2),
-                Size = new Size(95, 23),
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
                 Text = "select from",
                 Checked = enabled
             };
             groupFilterCheckBox = checkBox;
-
-            groupComboBox.Location = new Point(comboBoxX, top);
-            groupComboBox.Size = new Size(comboBoxWidth, 23);
             groupComboBox.Enabled = enabled && groupComboBox.Items.Count > 0;
-            groupComboBox.DropDownWidth = comboBoxWidth;
             checkBox.CheckedChanged += (_, _) => groupComboBox.Enabled = checkBox.Checked && groupComboBox.Items.Count > 0;
-
-            parent.Controls.Add(checkBox);
-            parent.Controls.Add(groupComboBox);
+            filter.Controls.Add(checkBox, 0, 0);
+            filter.Controls.Add(PrepareInput(groupComboBox), 1, 0);
+            row.Controls.Add(filter, alignWithFromField ? 0 : 1, 0);
+            GetSettingsLayout(parent).Controls.Add(row, 0, 2);
         }
 
         private static void AddAuthRow(
             Control parent,
-            int top,
             string userName,
             out TextBox userNameTextBox,
             out TextBox passwordTextBox)
         {
             var groupBox = new GroupBox
             {
-                Location = new Point(10, top),
-                Size = new Size(778, 65),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12, 8, 12, 10),
+                Margin = new Padding(0, 0, 0, 4),
                 Text = "1C authorization"
             };
-            parent.Controls.Add(groupBox);
-
-            AddFieldCaption(groupBox, new Point(14, 17), "User");
-            AddFieldCaption(groupBox, new Point(397, 17), "Password");
-
+            var fields = CreateLayout(2, 2);
+            fields.Controls.Add(CreateCaption("User"), 0, 0);
+            fields.Controls.Add(CreateCaption("Password"), 1, 0);
             userNameTextBox = new TextBox
             {
-                Location = new Point(14, 34),
-                Size = new Size(365, 23),
+                Dock = DockStyle.Fill,
                 Text = userName
             };
             passwordTextBox = new TextBox
             {
-                Location = new Point(397, 34),
-                Size = new Size(371, 23),
+                Dock = DockStyle.Fill,
                 UseSystemPasswordChar = true
             };
-
-            groupBox.Controls.Add(userNameTextBox);
-            groupBox.Controls.Add(passwordTextBox);
+            fields.Controls.Add(PrepareInput(userNameTextBox), 0, 1);
+            fields.Controls.Add(PrepareInput(passwordTextBox), 1, 1);
+            groupBox.Controls.Add(fields);
+            GetPageLayout(parent).Controls.Add(groupBox, 0, 1);
         }
-
         private static string GetSavedUserName(
             ComboBox baseComboBox,
             IReadOnlyDictionary<string, string> savedUserNames)
@@ -1300,7 +1354,10 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             var commandButton = new Button
             {
                 Text = commandText,
-                Size = new Size(82, 23),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(90, 30),
+                Margin = new Padding(3, 0, 3, 0),
                 Image = LoadEmbeddedImage(string.Equals(commandText, "Import", StringComparison.Ordinal) ? ImportArrowResourceName : ExportArrowResourceName),
                 ImageAlign = ContentAlignment.MiddleLeft,
                 TextAlign = ContentAlignment.MiddleRight,
@@ -1308,17 +1365,19 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 Padding = new Padding(4, 0, 4, 0),
                 Enabled = baseComboBox.Enabled
             };
-            commandButton.Location = new Point(706, 261);
             commandButton.Click += (_, _) => ConfirmSelection(operation, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
-
-            parent.Controls.Add(new Label
+            var buttons = new FlowLayoutPanel
             {
-                AutoSize = false,
-                BorderStyle = BorderStyle.Fixed3D,
-                Location = new Point(LeftMargin, 252),
-                Size = new Size(ContentWidth, 2)
-            });
-            parent.Controls.Add(commandButton);
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty
+            };
+            buttons.Controls.Add(commandButton);
+            GetPageLayout(parent).Controls.Add(buttons, 0, 2);
         }
 
         private void ConfirmSelection(
