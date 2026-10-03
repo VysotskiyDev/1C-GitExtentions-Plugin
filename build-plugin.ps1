@@ -13,6 +13,11 @@ $iconResource = Join-Path $projectDir "Resources\Icons\onec-tools-icon.ico"
 $importArrowResource = Join-Path $projectDir "Resources\Icons\import-arrow.png"
 $exportArrowResource = Join-Path $projectDir "Resources\Icons\export-arrow.png"
 $assembly = Join-Path $outputDir "GitExtensions.OneC.Ibcmd.dll"
+$project = [xml](Get-Content -LiteralPath (Join-Path $projectDir 'GitExtensions.OneC.Ibcmd.csproj') -Raw)
+$pluginVersion = [string]$project.Project.PropertyGroup.Version
+if ($pluginVersion -notmatch '^\d+\.\d+\.\d+$') {
+    throw 'Set a numeric Major.Minor.Patch version in the plugin project before building.'
+}
 
 function Resolve-GitExtensionsPath {
     param([string]$ConfiguredPath)
@@ -146,6 +151,13 @@ if (-not (Test-Path -LiteralPath $csc)) {
 }
 
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
+$versionSource = Join-Path $outputDir 'AssemblyVersion.g.cs'
+$versionAttributes = @"
+[assembly: System.Reflection.AssemblyVersion("$pluginVersion.0")]
+[assembly: System.Reflection.AssemblyFileVersion("$pluginVersion.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("$pluginVersion")]
+"@
+[IO.File]::WriteAllText($versionSource, $versionAttributes)
 
 $refs = @()
 $refs += Get-ManagedReference $netRuntime
@@ -153,18 +165,21 @@ $refs += Get-ManagedReference $desktopRuntime
 $refs += "/reference:$(Join-Path $resolvedGitExtensionsPath 'GitExtensions.Extensibility.dll')"
 $refs += "/reference:$(Join-Path $resolvedGitExtensionsPath 'GitUIPluginInterfaces.dll')"
 $refs += "/reference:$(Join-Path $resolvedGitExtensionsPath 'System.ComponentModel.Composition.dll')"
+$optimizationFlag = if ($Configuration -eq 'Release') { '/optimize+' } else { '/optimize-' }
 
 & dotnet $csc `
     /target:library `
     /langversion:9 `
     /nullable:enable `
     /nologo `
+    $optimizationFlag `
     /out:$assembly `
     "/resource:$iconResource,GitExtensions.OneC.Ibcmd.Resources.Icons.onec-tools-icon.ico" `
     "/resource:$importArrowResource,GitExtensions.OneC.Ibcmd.Resources.Icons.import-arrow.png" `
     "/resource:$exportArrowResource,GitExtensions.OneC.Ibcmd.Resources.Icons.export-arrow.png" `
     $refs `
-    $source
+    $source `
+    $versionSource
 
 if ($LASTEXITCODE -ne 0) {
     throw "Build failed with exit code $LASTEXITCODE"

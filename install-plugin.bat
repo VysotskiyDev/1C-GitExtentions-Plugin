@@ -1,25 +1,27 @@
 @echo off
+chcp 65001 >nul
 setlocal
 
 set "SCRIPT_DIR=%~dp0"
 set "INSTALL_SCRIPT=%SCRIPT_DIR%install-plugin.ps1"
 
 if not exist "%INSTALL_SCRIPT%" (
-    echo Cannot find install-plugin.ps1 next to this bat file.
+    echo Ошибка: рядом с установщиком не найден install-plugin.ps1.
+    echo Распакуйте весь архив релиза и повторите установку.
     pause
     exit /b 1
 )
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_SCRIPT%"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%INSTALL_SCRIPT%" %*
 set "EXIT_CODE=%ERRORLEVEL%"
 
 if not "%EXIT_CODE%"=="0" (
     echo.
-    echo Installation failed. Close Git Extensions and try again.
+    echo Установка не завершена. Причина указана выше.
     pause
     exit /b %EXIT_CODE%
 )
 
 echo.
-echo Installation completed. Restart Git Extensions.
 pause
+exit /b 0

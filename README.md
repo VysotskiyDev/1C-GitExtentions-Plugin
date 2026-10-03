@@ -107,16 +107,20 @@ artifacts\Debug\GitExtensions.OneC.Ibcmd.dll
 
 ## Install
 
-Install for the current Windows user:
+Download the ready-to-install ZIP from Releases, extract all files, close Git Extensions,
+and double-click `install-plugin.bat`. Administrator privileges are normally not required.
+See [the Russian installation guide](INSTALL.md) for installation, updates, removal, and troubleshooting.
+
+Alternatively, install from PowerShell for the current Windows user:
 
 ```powershell
 .\install-plugin.ps1
 ```
 
-Or run by double-clicking:
+For a portable or non-standard Git Extensions installation, specify its directory:
 
-```text
-install-plugin.bat
+```powershell
+.\install-plugin.ps1 -GitExtensionsPath "D:\Programs\Git Extensions"
 ```
 
 By default the plugin is installed here:
@@ -125,14 +129,27 @@ By default the plugin is installed here:
 %LOCALAPPDATA%\GitExtensions\UserPlugins\GitExtensions.OneC.Ibcmd
 ```
 
-Restart Git Extensions after installation.
+The installer checks the DLL, locates Git Extensions, and requires all Git Extensions windows to be closed.
+Running it again updates the plugin while preserving settings. Open Git Extensions after installation.
 
-For a simple distribution package, put these files into one folder or zip:
+To uninstall, close Git Extensions and double-click `uninstall-plugin.bat`, or run:
 
-```text
-GitExtensions.OneC.Ibcmd.dll
-install-plugin.ps1
-install-plugin.bat
+```powershell
+.\uninstall-plugin.ps1
 ```
 
-Then run `install-plugin.bat` on the target PC.
+Uninstallation removes only the plugin DLL and preserves saved settings.
+
+## Distribution package
+
+Build the release configuration and create the ready-to-install ZIP:
+
+```powershell
+.\build-plugin.ps1 -Configuration Release
+.\package-plugin.ps1
+```
+
+The archive is written to `artifacts\GitExtensions.OneC.Ibcmd-v<version>.zip`. It contains the DLL,
+installation and uninstallation scripts, and the Russian installation guide.
+Attach this ZIP to a GitHub release. GitHub's generated Source code archives contain
+the sources and require building before installation.
