@@ -4,6 +4,7 @@ using System.ComponentModel.Composition;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using GitExtensions.Extensibility.Git;
@@ -795,6 +796,67 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
     private sealed record OneCOperation(string Title, string Description, IReadOnlyList<CommandStep> Steps);
 
+    private static class ProcessOutputDecoder
+    {
+        private static readonly Encoding StrictUtf8 = new UTF8Encoding(false, true);
+        private static readonly Encoding OemEncoding = GetWindowsEncoding(GetOEMCP());
+        private static readonly Encoding AnsiEncoding = GetWindowsEncoding(GetACP());
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetOEMCP();
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetACP();
+
+        private static Encoding GetWindowsEncoding(uint codePage)
+        {
+            return CodePagesEncodingProvider.Instance.GetEncoding((int)codePage) ?? Encoding.UTF8;
+        }
+
+        public static string DecodeLine(string rawLine)
+        {
+            // Latin-1 preserves every byte while the asynchronous process reader splits lines.
+            var bytes = Encoding.Latin1.GetBytes(rawLine);
+            try
+            {
+                return StrictUtf8.GetString(bytes).TrimStart('\uFEFF');
+            }
+            catch (DecoderFallbackException)
+            {
+                var oemText = OemEncoding.GetString(bytes);
+                var ansiText = AnsiEncoding.GetString(bytes);
+                // Russian Windows programs can use either console CP866 or ANSI CP1251.
+                // Prefer the console code page unless the other decoding has fewer artifacts.
+                if (OemEncoding.CodePage == 866 || AnsiEncoding.CodePage == 1251)
+                {
+                    return GetRussianTextPenalty(ansiText) < GetRussianTextPenalty(oemText)
+                        ? ansiText : oemText;
+                }
+
+                return oemText;
+            }
+        }
+
+        private static int GetRussianTextPenalty(string text)
+        {
+            var penalty = 0;
+            foreach (var character in text)
+            {
+                if (character == '\uFFFD' || (character >= '\u2500' && character <= '\u259F'))
+                {
+                    penalty += 10;
+                }
+                else if (character > 127 &&
+                    !((character >= 'А' && character <= 'я') || character == 'Ё' || character == 'ё'))
+                {
+                    penalty += 2;
+                }
+            }
+
+            return penalty;
+        }
+    }
+
     private sealed class OperationPickerForm : Form
     {
         private const int FormWidth = 800;
@@ -1441,15 +1503,6 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 Text = BuildInitialText(workingDirectory)
             };
 
-            var copyButton = new Button
-            {
-                Text = "Copy",
-                Width = 90,
-                Height = 28,
-                Anchor = AnchorStyles.Right | AnchorStyles.Top
-            };
-            copyButton.Click += (_, _) => Clipboard.SetText(_outputTextBox.Text);
-
             _stopButton = new Button
             {
                 Text = "Stop",
@@ -1480,7 +1533,6 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             };
             buttonsPanel.Controls.Add(_closeButton);
             buttonsPanel.Controls.Add(_stopButton);
-            buttonsPanel.Controls.Add(copyButton);
 
             Controls.Add(_outputTextBox);
             Controls.Add(buttonsPanel);
@@ -1545,8 +1597,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
                 if (step.WaitForExit)
                 {
-                    startInfo.StandardOutputEncoding = Encoding.UTF8;
-                    startInfo.StandardErrorEncoding = Encoding.UTF8;
+                    startInfo.StandardOutputEncoding = Encoding.Latin1;
+                    startInfo.StandardErrorEncoding = Encoding.Latin1;
                 }
 
                 _process = new Process
@@ -1554,12 +1606,6 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                     StartInfo = startInfo,
                     EnableRaisingEvents = true
                 };
-
-                if (step.WaitForExit)
-                {
-                    _process.OutputDataReceived += (_, e) => AppendProcessLine(e.Data);
-                    _process.ErrorDataReceived += (_, e) => AppendProcessLine(e.Data);
-                }
 
                 _processIsRunning = true;
                 _process.Start();
@@ -1570,10 +1616,10 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                     return 0;
                 }
 
-                _process.BeginOutputReadLine();
-                _process.BeginErrorReadLine();
-
-                await System.Threading.Tasks.Task.Run(() => _process.WaitForExit());
+                var outputTask = ReadProcessOutputAsync(_process.StandardOutput.BaseStream);
+                var errorTask = ReadProcessOutputAsync(_process.StandardError.BaseStream);
+                await System.Threading.Tasks.Task.WhenAll(outputTask, errorTask,
+                    System.Threading.Tasks.Task.Run(() => _process.WaitForExit()));
                 _processIsRunning = false;
                 if (_authenticationPromptDetected)
                 {
@@ -1590,6 +1636,18 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             }
         }
 
+        private async System.Threading.Tasks.Task ReadProcessOutputAsync(Stream stream)
+        {
+            // Disable BOM detection here so DecodeLine always receives the original bytes.
+            using var reader = new StreamReader(stream, Encoding.Latin1,
+                detectEncodingFromByteOrderMarks: false, bufferSize: 1024, leaveOpen: true);
+            string? line;
+            while ((line = await reader.ReadLineAsync()) is not null)
+            {
+                AppendProcessLine(line);
+            }
+        }
+
         private void AppendProcessLine(string? line)
         {
             if (line is null)
@@ -1597,6 +1655,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 return;
             }
 
+            line = ProcessOutputDecoder.DecodeLine(line);
             AppendLine(line);
             if (IsAuthenticationPrompt(line))
             {
