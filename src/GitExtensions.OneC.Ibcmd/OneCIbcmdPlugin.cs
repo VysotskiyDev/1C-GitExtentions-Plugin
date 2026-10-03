@@ -949,7 +949,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             groupFilterCheckBox.CheckedChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             groupComboBox.SelectedIndexChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             AddRepositoryRow(settingsGroupBox, configuration.WorkingDirectory);
-            AddFromToRow(settingsGroupBox, "Base", baseComboBox, "Branch", branchComboBox);
+            AddFromToRow(settingsGroupBox, "base", baseComboBox, "branch", branchComboBox);
             AddCommandButtons(page, "Export", operation, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
             return page;
         }
@@ -979,7 +979,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             groupFilterCheckBox.CheckedChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             groupComboBox.SelectedIndexChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             AddRepositoryRow(settingsGroupBox, configuration.WorkingDirectory);
-            AddFromToRow(settingsGroupBox, "Branch", branchComboBox, "Base", baseComboBox);
+            AddFromToRow(settingsGroupBox, "branch", branchComboBox, "base", baseComboBox);
             AddCommandButtons(page, "Import", operation, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
             return page;
         }
@@ -993,7 +993,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             };
             var layout = CreateLayout(1, 3);
             layout.Dock = DockStyle.Top;
-            layout.Padding = new Padding(10, 10, 10, 4);
+            layout.Padding = new Padding(10, 6, 10, 4);
             page.Controls.Add(layout);
             return page;
         }
@@ -1037,8 +1037,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Dock = DockStyle.Fill,
-                Padding = new Padding(12, 8, 12, 10),
-                Margin = new Padding(0, 0, 0, 8),
+                Padding = new Padding(12, 4, 12, 6),
+                Margin = new Padding(0, 0, 0, 6),
                 Text = text
             };
             groupBox.Controls.Add(CreateLayout(1, 3));
@@ -1085,8 +1085,10 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
         private static void AddRepositoryRow(Control parent, string repositoryPath)
         {
-            var row = CreateLayout(1, 2);
-            row.Margin = new Padding(0, 0, 0, 8);
+            var row = CreateLayout(2, 1);
+            row.ColumnStyles[0] = new ColumnStyle(SizeType.AutoSize);
+            row.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 100);
+            row.Margin = new Padding(0, 0, 0, 4);
             var label = CreateCaption("Repository");
             label.ForeColor = SystemColors.GrayText;
             row.Controls.Add(label, 0, 0);
@@ -1098,7 +1100,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             };
             comboBox.Items.Add(repositoryPath);
             comboBox.SelectedIndex = 0;
-            row.Controls.Add(PrepareInput(comboBox), 0, 1);
+            row.Controls.Add(PrepareInput(comboBox), 1, 0);
             GetSettingsLayout(parent).Controls.Add(row, 0, 0);
         }
 
@@ -1110,7 +1112,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             ComboBox toComboBox)
         {
             var row = CreateLayout(2, 1);
-            row.Margin = new Padding(0, 0, 0, 8);
+            row.Margin = new Padding(0, 0, 0, 4);
             row.Controls.Add(CreateDirectionField("From", fromLabel, fromComboBox), 0, 0);
             row.Controls.Add(CreateDirectionField("To", toLabel, toComboBox), 1, 0);
             GetSettingsLayout(parent).Controls.Add(row, 0, 1);
@@ -1118,12 +1120,19 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
         private static TableLayoutPanel CreateDirectionField(string direction, string caption, ComboBox comboBox)
         {
-            var field = CreateLayout(2, 2);
+            var field = CreateLayout(1, 2);
+            field.Controls.Add(CreateCaption($"{direction} {caption}"), 0, 0);
+            field.Controls.Add(PrepareInput(comboBox), 0, 1);
+            return field;
+        }
+
+        private static TableLayoutPanel CreateLabeledField(string caption, Control input)
+        {
+            var field = CreateLayout(2, 1);
             field.ColumnStyles[0] = new ColumnStyle(SizeType.AutoSize);
             field.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 100);
-            field.Controls.Add(CreateCaption(caption), 1, 0);
-            field.Controls.Add(CreateCaption(direction), 0, 1);
-            field.Controls.Add(PrepareInput(comboBox), 1, 1);
+            field.Controls.Add(CreateCaption(caption), 0, 0);
+            field.Controls.Add(PrepareInput(input), 1, 0);
             return field;
         }
 
@@ -1165,13 +1174,11 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Dock = DockStyle.Fill,
-                Padding = new Padding(12, 8, 12, 10),
+                Padding = new Padding(12, 4, 12, 6),
                 Margin = new Padding(0, 0, 0, 4),
                 Text = "1C authorization"
             };
-            var fields = CreateLayout(2, 2);
-            fields.Controls.Add(CreateCaption("User"), 0, 0);
-            fields.Controls.Add(CreateCaption("Password"), 1, 0);
+            var fields = CreateLayout(2, 1);
             userNameTextBox = new TextBox
             {
                 Dock = DockStyle.Fill,
@@ -1182,8 +1189,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 Dock = DockStyle.Fill,
                 UseSystemPasswordChar = true
             };
-            fields.Controls.Add(PrepareInput(userNameTextBox), 0, 1);
-            fields.Controls.Add(PrepareInput(passwordTextBox), 1, 1);
+            fields.Controls.Add(CreateLabeledField("User", userNameTextBox), 0, 0);
+            fields.Controls.Add(CreateLabeledField("Password", passwordTextBox), 1, 0);
             groupBox.Controls.Add(fields);
             GetPageLayout(parent).Controls.Add(groupBox, 0, 1);
         }
@@ -1418,7 +1425,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 Text = commandText,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                MinimumSize = new Size(90, 30),
+                MinimumSize = new Size(0, 30),
                 Margin = new Padding(3, 0, 3, 0),
                 Image = LoadEmbeddedImage(string.Equals(commandText, "Import", StringComparison.Ordinal) ? ImportArrowResourceName : ExportArrowResourceName),
                 ImageAlign = ContentAlignment.MiddleLeft,
