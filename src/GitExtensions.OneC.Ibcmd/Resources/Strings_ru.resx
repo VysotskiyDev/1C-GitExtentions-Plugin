@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="PluginName" xml:space="preserve"><value>Инструменты 1С</value></data>
+  <data name="Description" xml:space="preserve"><value>Выгрузка, загрузка и применение конфигурации 1С из Git Extensions.</value></data>
+  <data name="PlatformPath" xml:space="preserve"><value>Путь к каталогу bin платформы 1С</value></data>
+  <data name="ConfigurationPath" xml:space="preserve"><value>Путь к configuration.xml</value></data>
+  <data name="ImportTab" xml:space="preserve"><value>Загрузка</value></data>
+  <data name="ExportTab" xml:space="preserve"><value>Выгрузка</value></data>
+  <data name="ImportButton" xml:space="preserve"><value>Загрузить</value></data>
+  <data name="ExportButton" xml:space="preserve"><value>Выгрузить</value></data>
+  <data name="ImportSettings" xml:space="preserve"><value>Настройки загрузки</value></data>
+  <data name="ExportSettings" xml:space="preserve"><value>Настройки выгрузки</value></data>
+  <data name="Repository" xml:space="preserve"><value>Репозиторий</value></data>
+  <data name="FromBase" xml:space="preserve"><value>Из информационной базы</value></data>
+  <data name="ToBranch" xml:space="preserve"><value>В ветку</value></data>
+  <data name="FromBranch" xml:space="preserve"><value>Из ветки</value></data>
+  <data name="ToBase" xml:space="preserve"><value>В информационную базу</value></data>
+  <data name="GroupFilter" xml:space="preserve"><value>Только из группы</value></data>
+  <data name="Authorization" xml:space="preserve"><value>Авторизация в 1С</value></data>
+  <data name="User" xml:space="preserve"><value>Пользователь</value></data>
+  <data name="Password" xml:space="preserve"><value>Пароль</value></data>
+  <data name="NoInfobases" xml:space="preserve"><value>Файловые информационные базы не найдены</value></data>
+  <data name="CurrentBranch" xml:space="preserve"><value>Текущая ветка</value></data>
+  <data name="ExportTitle" xml:space="preserve"><value>Выгрузка в Git</value></data>
+  <data name="ImportTitle" xml:space="preserve"><value>Загрузить и применить</value></data>
+  <data name="ExportDescription" xml:space="preserve"><value>Выгрузить конфигурацию информационной базы в файлы репозитория.</value></data>
+  <data name="ImportDescription" xml:space="preserve"><value>Загрузить конфигурацию из файлов репозитория в информационную базу, применить её и открыть Конфигуратор.</value></data>
+  <data name="Stop" xml:space="preserve"><value>Остановить</value></data>
+  <data name="Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Checkout" xml:space="preserve"><value>Переключение на ветку {0}…</value></data>
+  <data name="ExportStep" xml:space="preserve"><value>Выгрузка конфигурации…</value></data>
+  <data name="ImportStep" xml:space="preserve"><value>Загрузка конфигурации…</value></data>
+  <data name="ApplyStep" xml:space="preserve"><value>Применение конфигурации…</value></data>
+  <data name="DesignerStep" xml:space="preserve"><value>Запуск Конфигуратора…</value></data>
+  <data name="WorkingDirectory" xml:space="preserve"><value>Рабочий каталог: {0}</value></data>
+  <data name="Started" xml:space="preserve"><value>Процесс запущен.</value></data>
+  <data name="StartFailed" xml:space="preserve"><value>Не удалось запустить процесс: {0}</value></data>
+  <data name="ExitCode" xml:space="preserve"><value>Код завершения: {0}</value></data>
+  <data name="AuthRequired" xml:space="preserve"><value>Требуется аутентификация, но интерактивный ввод пароля отключён.</value></data>
+  <data name="AuthHint" xml:space="preserve"><value>Укажите имя пользователя и пароль в окне плагина или используйте пользователя с пустым паролем.</value></data>
+  <data name="StopFailed" xml:space="preserve"><value>Не удалось остановить процесс: {0}</value></data>
+  <data name="StopRequested" xml:space="preserve"><value>Отправлен запрос на остановку процесса.</value></data>
+  <data name="ConfirmStop" xml:space="preserve"><value>Команда ещё выполняется. Остановить её и закрыть окно?</value></data>
+  <data name="Running" xml:space="preserve"><value>выполняется</value></data>
+  <data name="Success" xml:space="preserve"><value>завершено</value></data>
+  <data name="Error" xml:space="preserve"><value>ошибка</value></data>
+</root>

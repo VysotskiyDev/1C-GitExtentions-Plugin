@@ -21,44 +21,46 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
     private const string ImportArrowResourceName = "GitExtensions.OneC.Ibcmd.Resources.Icons.import-arrow.png";
     private const string ExportArrowResourceName = "GitExtensions.OneC.Ibcmd.Resources.Icons.export-arrow.png";
 
-    private static readonly StringSetting PlatformBinPathSetting = new(
-        "onec.platform.bin.path",
-        "1C platform bin path",
-        string.Empty);
-
-    private static readonly StringSetting ConfigurationFilePathSetting = new(
-        "onec.configuration.file.path",
-        "configuration.xml path",
-        string.Empty);
+    private const string PlatformBinPathKey = "onec.platform.bin.path";
+    private const string ConfigurationFilePathKey = "onec.configuration.file.path";
 
     public OneCIbcmdPlugin()
         : base(hasSettings: true)
     {
         Id = new Guid("D54F3A5B-4165-43C9-97B8-211887B3E671");
-        Name = "1C tools";
-        Description = "Exports, imports, and applies 1C configuration files from Git Extensions.";
+        UpdateMetadata(Localization.Load());
         Icon = LoadPluginMenuImage();
+    }
+
+    private void UpdateMetadata(Localization ui)
+    {
+        Name = ui["PluginName"];
+        Description = ui["Description"];
     }
 
     public override IEnumerable<ISetting> GetSettings()
     {
-        yield return PlatformBinPathSetting;
-        yield return ConfigurationFilePathSetting;
+        var ui = Localization.Load();
+        UpdateMetadata(ui);
+        yield return new LanguageSetting(Localization.PreferencePath);
+        yield return new StringSetting(PlatformBinPathKey, ui["PlatformPath"], string.Empty);
+        yield return new StringSetting(ConfigurationFilePathKey, ui["ConfigurationPath"], string.Empty);
     }
 
     public override bool Execute(GitUIEventArgs args)
     {
+        var ui = Localization.Load();
+        UpdateMetadata(ui);
         var repositoryPath = args.GitModule?.WorkingDir ?? string.Empty;
         var configuration = GetConfiguration(repositoryPath);
         var discoveredInfobases = DiscoverFileInfobases();
         var branches = DiscoverGitBranches(configuration.WorkingDirectory);
-        var operations = GetOperations(configuration);
         var savedUserNames = LoadSavedUserNames();
         var savedBranchInfobases = LoadSavedBranchInfobases();
         var repositoryInfobaseFilters = LoadRepositoryInfobaseFilters();
         var repositoryFilter = GetRepositoryInfobaseFilter(configuration.WorkingDirectory, repositoryInfobaseFilters);
 
-        using var picker = new OperationPickerForm(operations, configuration, discoveredInfobases, branches, savedUserNames, savedBranchInfobases, repositoryFilter);
+        using var picker = new OperationPickerForm(ui, configuration, discoveredInfobases, branches, savedUserNames, savedBranchInfobases, repositoryFilter);
         if (picker.ShowDialog(args.OwnerForm) != DialogResult.OK || picker.SelectedOperation is null)
         {
             return false;
@@ -77,12 +79,12 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             picker.SelectedUserName ?? string.Empty,
             picker.SelectedPassword ?? string.Empty,
             configuration.WorkingDirectory);
-        var operation = FindOperation(GetOperations(configuration), picker.SelectedOperation.Title);
-        operation = AddBranchCheckoutIfNeeded(operation, branches.CurrentBranch, picker.SelectedBranch);
+        var operation = GetOperation(configuration, picker.SelectedOperation.Value, ui);
+        operation = AddBranchCheckoutIfNeeded(operation, branches.CurrentBranch, picker.SelectedBranch, ui);
 
         try
         {
-            using var form = new CommandResultForm(operation.Title, operation.Steps, configuration.WorkingDirectory);
+            using var form = new CommandResultForm(ui, operation.Title, operation.Steps, configuration.WorkingDirectory);
             form.ShowDialog(args.OwnerForm);
             return form.ExitCode == 0;
         }
@@ -93,20 +95,9 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         }
     }
 
-    private static OneCOperation FindOperation(IReadOnlyList<OneCOperation> operations, string title)
-    {
-        foreach (var operation in operations)
-        {
-            if (string.Equals(operation.Title, title, StringComparison.Ordinal))
-            {
-                return operation;
-            }
-        }
+    private enum OperationKind { Import, Export }
 
-        return operations[0];
-    }
-
-    private static OneCOperation AddBranchCheckoutIfNeeded(OneCOperation operation, string currentBranch, string? selectedBranch)
+    private static OneCOperation AddBranchCheckoutIfNeeded(OneCOperation operation, string currentBranch, string? selectedBranch, Localization ui)
     {
         if (string.IsNullOrWhiteSpace(selectedBranch) ||
             string.IsNullOrWhiteSpace(currentBranch) ||
@@ -117,7 +108,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
         var steps = new List<CommandStep>
         {
-            new CommandStep($"Checkout branch {selectedBranch}...", "git", $"checkout {Quote(selectedBranch)}")
+            new CommandStep(ui.Format("Checkout", selectedBranch), "git", $"checkout {Quote(selectedBranch)}")
         };
         steps.AddRange(operation.Steps);
 
@@ -128,8 +119,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
     {
         var settings = Settings;
         var workingDirectory = Directory.Exists(repositoryPath) ? repositoryPath : Environment.CurrentDirectory;
-        var configuredPlatformBinPath = ExpandPath(PlatformBinPathSetting.ValueOrDefault(settings), repositoryPath);
-        var configuredConfigurationFilePath = ConfigurationFilePathSetting.ValueOrDefault(settings);
+        var configuredPlatformBinPath = ExpandPath(settings.GetString(PlatformBinPathKey, string.Empty), repositoryPath);
+        var configuredConfigurationFilePath = settings.GetString(ConfigurationFilePathKey, string.Empty);
         return new OneCConfiguration(
             string.Empty,
             ResolveConfigurationSourcePath(workingDirectory, configuredConfigurationFilePath),
@@ -139,44 +130,45 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             workingDirectory);
     }
 
-    private static IReadOnlyList<OneCOperation> GetOperations(OneCConfiguration configuration)
+    private static OneCOperation GetOperation(OneCConfiguration configuration, OperationKind kind, Localization ui)
     {
         var ibcmdAuthArguments = BuildIbcmdAuthArguments(configuration);
         var designerAuthArguments = BuildDesignerAuthArguments(configuration);
         var ibcmdPath = ResolvePlatformExecutablePath(configuration.PlatformBinPath, "ibcmd.exe");
         var designerPath = ResolvePlatformExecutablePath(configuration.PlatformBinPath, "1cv8.exe");
-        return new[]
+        if (kind == OperationKind.Export)
         {
-            new OneCOperation(
-                "Export to git",
-                "Unload the infobase configuration into repository files.",
+            return new OneCOperation(
+                ui["ExportTitle"],
+                ui["ExportDescription"],
                 new[]
                 {
                     new CommandStep(
-                        "Export configuration...",
+                        ui["ExportStep"],
                         ibcmdPath,
                         $"infobase config export --database-path {Quote(configuration.DatabasePath)} --sync --force {ibcmdAuthArguments} {Quote(configuration.SourcePath)}")
-                }),
-            new OneCOperation(
-                "Import and apply",
-                "Load repository files into the infobase, apply the configuration, and open Designer.",
-                new[]
-                {
-                    new CommandStep(
-                        "Import configuration...",
-                        ibcmdPath,
-                        $"infobase config import --database-path {Quote(configuration.DatabasePath)} {ibcmdAuthArguments} {Quote(configuration.SourcePath)}"),
-                    new CommandStep(
-                        "Apply configuration...",
-                        ibcmdPath,
-                        $"infobase config apply --database-path {Quote(configuration.DatabasePath)} {ibcmdAuthArguments} --force --session-terminate \"force\""),
-                    new CommandStep(
-                        "Start Designer...",
-                        designerPath,
-                        $"DESIGNER /F {Quote(configuration.DatabasePath)} {designerAuthArguments}",
-                        WaitForExit: false)
-                })
-        };
+                });
+        }
+
+        return new OneCOperation(
+            ui["ImportTitle"],
+            ui["ImportDescription"],
+            new[]
+            {
+                new CommandStep(
+                    ui["ImportStep"],
+                    ibcmdPath,
+                    $"infobase config import --database-path {Quote(configuration.DatabasePath)} {ibcmdAuthArguments} {Quote(configuration.SourcePath)}"),
+                new CommandStep(
+                    ui["ApplyStep"],
+                    ibcmdPath,
+                    $"infobase config apply --database-path {Quote(configuration.DatabasePath)} {ibcmdAuthArguments} --force --session-terminate \"force\""),
+                new CommandStep(
+                    ui["DesignerStep"],
+                    designerPath,
+                    $"DESIGNER /F {Quote(configuration.DatabasePath)} {designerAuthArguments}",
+                    WaitForExit: false)
+            });
     }
 
     private static string BuildIbcmdAuthArguments(OneCConfiguration configuration)
@@ -448,7 +440,6 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
     private static void SaveBranchInfobase(string? branch, string databasePath)
     {
         if (string.IsNullOrWhiteSpace(branch) ||
-            string.Equals(branch, "current branch", StringComparison.Ordinal) ||
             string.IsNullOrWhiteSpace(databasePath))
         {
             return;
@@ -766,7 +757,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
     {
         public string DisplayName
         {
-            get { return $"{Name} ({DatabasePath})"; }
+            get { return string.IsNullOrEmpty(DatabasePath) ? Name : $"{Name} ({DatabasePath})"; }
         }
 
         public override string ToString()
@@ -862,7 +853,9 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         private const int FormWidth = 800;
         private const int FormHeight = 420;
 
-        public OneCOperation? SelectedOperation { get; private set; }
+        private readonly Localization _ui;
+
+        public OperationKind? SelectedOperation { get; private set; }
         public string? SelectedDatabasePath { get; private set; }
         public string? SelectedBranch { get; private set; }
         public string? SelectedUserName { get; private set; }
@@ -871,7 +864,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         public string? SelectedGroupPath { get; private set; }
 
         public OperationPickerForm(
-            IReadOnlyList<OneCOperation> operations,
+            Localization ui,
             OneCConfiguration configuration,
             IReadOnlyList<OneCInfobase> discoveredInfobases,
             GitBranches branches,
@@ -881,7 +874,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         {
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "1C Tools";
+            _ui = ui;
+            Text = ui["PluginName"];
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.Sizable;
             MinimizeBox = false;
@@ -892,17 +886,14 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             ClientSize = new Size(FormWidth, FormHeight);
             MinimumSize = new Size(650, 200);
 
-            var exportOperation = FindOperation(operations, "Export to git");
-            var importOperation = FindOperation(operations, "Import and apply");
-
             var tabControl = new TabControl
             {
                 Dock = DockStyle.Fill,
                 Padding = new Point(12, 4)
             };
 
-            tabControl.TabPages.Add(CreateImportPage(configuration, discoveredInfobases, branches, importOperation, savedUserNames, savedBranchInfobases, repositoryFilter));
-            tabControl.TabPages.Add(CreateExportPage(configuration, discoveredInfobases, branches, exportOperation, savedUserNames, savedBranchInfobases, repositoryFilter));
+            tabControl.TabPages.Add(CreateImportPage(configuration, discoveredInfobases, branches, savedUserNames, savedBranchInfobases, repositoryFilter));
+            tabControl.TabPages.Add(CreateExportPage(configuration, discoveredInfobases, branches, savedUserNames, savedBranchInfobases, repositoryFilter));
             Controls.Add(tabControl);
         }
 
@@ -910,6 +901,13 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         {
             base.OnLoad(e);
             var tabs = (TabControl)Controls[0];
+            // Both columns have equal width. Reserve room for the drop-down arrows,
+            // the group margins and a vertical scrollbar when the window is short.
+            var messageWidth = TextRenderer.MeasureText(_ui["NoInfobases"], Font).Width;
+            var scrollWidth = SystemInformation.VerticalScrollBarWidth;
+            var minimumWidth = 2 * messageWidth + 3 * scrollWidth + LogicalToDeviceUnits(100);
+            var workArea = Screen.FromControl(this).WorkingArea;
+            MinimumSize = new Size(Math.Min(workArea.Width, Math.Max(MinimumSize.Width, minimumWidth)), MinimumSize.Height);
             var contentHeight = 0;
             foreach (TabPage page in tabs.TabPages)
             {
@@ -920,21 +918,21 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
             var tabFrameHeight = tabs.Height - tabs.DisplayRectangle.Height;
             var windowFrameHeight = Height - ClientSize.Height;
-            var availableHeight = Screen.FromControl(this).WorkingArea.Height - windowFrameHeight;
-            ClientSize = new Size(ClientSize.Width, Math.Min(contentHeight + tabFrameHeight, availableHeight));
+            var availableHeight = workArea.Height - windowFrameHeight;
+            var availableWidth = workArea.Width - (Width - ClientSize.Width);
+            ClientSize = new Size(Math.Min(ClientSize.Width, availableWidth), Math.Min(contentHeight + tabFrameHeight, availableHeight));
         }
 
         private TabPage CreateExportPage(
             OneCConfiguration configuration,
             IReadOnlyList<OneCInfobase> discoveredInfobases,
             GitBranches branches,
-            OneCOperation operation,
             IReadOnlyDictionary<string, string> savedUserNames,
             IReadOnlyDictionary<string, string> savedBranchInfobases,
             RepositoryInfobaseFilter repositoryFilter)
         {
-            var page = CreateTabPage("Export");
-            var settingsGroupBox = AddSettingsGroupBox(page, "Export settings");
+            var page = CreateTabPage(_ui["ExportTab"]);
+            var settingsGroupBox = AddSettingsGroupBox(page, _ui["ExportSettings"]);
             var branchComboBox = CreateBranchComboBox(branches);
             var groupComboBox = CreateGroupComboBox(discoveredInfobases, repositoryFilter.GroupPath);
             var baseComboBox = CreateInfobaseComboBox(
@@ -949,8 +947,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             groupFilterCheckBox.CheckedChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             groupComboBox.SelectedIndexChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             AddRepositoryRow(settingsGroupBox, configuration.WorkingDirectory);
-            AddFromToRow(settingsGroupBox, "base", baseComboBox, "branch", branchComboBox);
-            AddCommandButtons(page, "Export", operation, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
+            AddFromToRow(settingsGroupBox, _ui["FromBase"], baseComboBox, _ui["ToBranch"], branchComboBox);
+            AddCommandButtons(page, OperationKind.Export, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
             return page;
         }
 
@@ -958,13 +956,12 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             OneCConfiguration configuration,
             IReadOnlyList<OneCInfobase> discoveredInfobases,
             GitBranches branches,
-            OneCOperation operation,
             IReadOnlyDictionary<string, string> savedUserNames,
             IReadOnlyDictionary<string, string> savedBranchInfobases,
             RepositoryInfobaseFilter repositoryFilter)
         {
-            var page = CreateTabPage("Import");
-            var settingsGroupBox = AddSettingsGroupBox(page, "Import settings");
+            var page = CreateTabPage(_ui["ImportTab"]);
+            var settingsGroupBox = AddSettingsGroupBox(page, _ui["ImportSettings"]);
             var branchComboBox = CreateBranchComboBox(branches);
             var groupComboBox = CreateGroupComboBox(discoveredInfobases, repositoryFilter.GroupPath);
             var baseComboBox = CreateInfobaseComboBox(
@@ -979,8 +976,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             groupFilterCheckBox.CheckedChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             groupComboBox.SelectedIndexChanged += (_, _) => RebuildInfobaseComboBox(baseComboBox, discoveredInfobases, baseComboBox.SelectedItem as OneCInfobase, groupFilterCheckBox, groupComboBox);
             AddRepositoryRow(settingsGroupBox, configuration.WorkingDirectory);
-            AddFromToRow(settingsGroupBox, "branch", branchComboBox, "base", baseComboBox);
-            AddCommandButtons(page, "Import", operation, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
+            AddFromToRow(settingsGroupBox, _ui["FromBranch"], branchComboBox, _ui["ToBase"], baseComboBox);
+            AddCommandButtons(page, OperationKind.Import, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
             return page;
         }
 
@@ -1083,13 +1080,13 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             return container;
         }
 
-        private static void AddRepositoryRow(Control parent, string repositoryPath)
+        private void AddRepositoryRow(Control parent, string repositoryPath)
         {
             var row = CreateLayout(2, 1);
             row.ColumnStyles[0] = new ColumnStyle(SizeType.AutoSize);
             row.ColumnStyles[1] = new ColumnStyle(SizeType.Percent, 100);
             row.Margin = new Padding(0, 0, 0, 4);
-            var label = CreateCaption("Repository");
+            var label = CreateCaption(_ui["Repository"]);
             label.ForeColor = SystemColors.GrayText;
             row.Controls.Add(label, 0, 0);
             var comboBox = new ComboBox
@@ -1113,15 +1110,15 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         {
             var row = CreateLayout(2, 1);
             row.Margin = new Padding(0, 0, 0, 4);
-            row.Controls.Add(CreateDirectionField("From", fromLabel, fromComboBox), 0, 0);
-            row.Controls.Add(CreateDirectionField("To", toLabel, toComboBox), 1, 0);
+            row.Controls.Add(CreateDirectionField(fromLabel, fromComboBox), 0, 0);
+            row.Controls.Add(CreateDirectionField(toLabel, toComboBox), 1, 0);
             GetSettingsLayout(parent).Controls.Add(row, 0, 1);
         }
 
-        private static TableLayoutPanel CreateDirectionField(string direction, string caption, ComboBox comboBox)
+        private static TableLayoutPanel CreateDirectionField(string caption, ComboBox comboBox)
         {
             var field = CreateLayout(1, 2);
-            field.Controls.Add(CreateCaption($"{direction} {caption}"), 0, 0);
+            field.Controls.Add(CreateCaption(caption), 0, 0);
             field.Controls.Add(PrepareInput(comboBox), 0, 1);
             return field;
         }
@@ -1136,7 +1133,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             return field;
         }
 
-        private static void AddGroupFilterRow(
+        private void AddGroupFilterRow(
             Control parent,
             bool enabled,
             ComboBox groupComboBox,
@@ -1151,7 +1148,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             {
                 AutoSize = true,
                 Anchor = AnchorStyles.Left,
-                Text = "select from",
+                Text = _ui["GroupFilter"],
                 Checked = enabled
             };
             groupFilterCheckBox = checkBox;
@@ -1163,7 +1160,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             GetSettingsLayout(parent).Controls.Add(row, 0, 2);
         }
 
-        private static void AddAuthRow(
+        private void AddAuthRow(
             Control parent,
             string userName,
             out TextBox userNameTextBox,
@@ -1176,7 +1173,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 Dock = DockStyle.Fill,
                 Padding = new Padding(12, 4, 12, 6),
                 Margin = new Padding(0, 0, 0, 4),
-                Text = "1C authorization"
+                Text = _ui["Authorization"]
             };
             var fields = CreateLayout(2, 1);
             userNameTextBox = new TextBox
@@ -1189,8 +1186,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 Dock = DockStyle.Fill,
                 UseSystemPasswordChar = true
             };
-            fields.Controls.Add(CreateLabeledField("User", userNameTextBox), 0, 0);
-            fields.Controls.Add(CreateLabeledField("Password", passwordTextBox), 1, 0);
+            fields.Controls.Add(CreateLabeledField(_ui["User"], userNameTextBox), 0, 0);
+            fields.Controls.Add(CreateLabeledField(_ui["Password"], passwordTextBox), 1, 0);
             groupBox.Controls.Add(fields);
             GetPageLayout(parent).Controls.Add(groupBox, 0, 1);
         }
@@ -1213,7 +1210,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             ComboBox branchComboBox,
             IReadOnlyDictionary<string, string> savedBranchInfobases)
         {
-            var branch = branchComboBox.SelectedItem?.ToString();
+            var branch = branchComboBox.Enabled ? branchComboBox.SelectedItem as string : null;
             if (!string.IsNullOrWhiteSpace(branch) &&
                 savedBranchInfobases.TryGetValue(branch, out var savedDatabasePath))
             {
@@ -1228,7 +1225,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             ComboBox branchComboBox,
             IReadOnlyDictionary<string, string> savedBranchInfobases)
         {
-            var branch = branchComboBox.SelectedItem?.ToString();
+            var branch = branchComboBox.Enabled ? branchComboBox.SelectedItem as string : null;
             if (string.IsNullOrWhiteSpace(branch) ||
                 !savedBranchInfobases.TryGetValue(branch, out var savedDatabasePath))
             {
@@ -1311,7 +1308,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             return comboBox;
         }
 
-        private static void RebuildInfobaseComboBox(
+        private void RebuildInfobaseComboBox(
             ComboBox baseComboBox,
             IReadOnlyList<OneCInfobase> discoveredInfobases,
             OneCInfobase? currentInfobase,
@@ -1327,7 +1324,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
                 GetSelectedGroupPath(groupComboBox));
         }
 
-        private static void PopulateInfobaseComboBox(
+        private void PopulateInfobaseComboBox(
             ComboBox comboBox,
             IReadOnlyList<OneCInfobase> discoveredInfobases,
             string configuredDatabasePath,
@@ -1348,7 +1345,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
             if (comboBox.Items.Count == 0)
             {
-                comboBox.Items.Add(new OneCInfobase("No file infobases found", configuredDatabasePath, "/"));
+                comboBox.Items.Add(new OneCInfobase(_ui["NoInfobases"], string.Empty, "/"));
                 comboBox.Enabled = false;
             }
             else
@@ -1376,7 +1373,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             return groupComboBox.SelectedItem is OneCGroup group ? group.Path : string.Empty;
         }
 
-        private static ComboBox CreateBranchComboBox(GitBranches branches)
+        private ComboBox CreateBranchComboBox(GitBranches branches)
         {
             var comboBox = new ComboBox
             {
@@ -1392,7 +1389,15 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
             if (comboBox.Items.Count == 0)
             {
-                comboBox.Items.Add(string.IsNullOrWhiteSpace(branches.CurrentBranch) ? "current branch" : branches.CurrentBranch);
+                if (string.IsNullOrWhiteSpace(branches.CurrentBranch))
+                {
+                    comboBox.Items.Add(_ui["CurrentBranch"]);
+                    comboBox.Enabled = false;
+                }
+                else
+                {
+                    comboBox.Items.Add(branches.CurrentBranch);
+                }
             }
 
             var selectedIndex = 0;
@@ -1411,8 +1416,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
         private void AddCommandButtons(
             Control parent,
-            string commandText,
-            OneCOperation operation,
+            OperationKind operation,
             ComboBox baseComboBox,
             ComboBox branchComboBox,
             TextBox userNameTextBox,
@@ -1422,18 +1426,19 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         {
             var commandButton = new Button
             {
-                Text = commandText,
+                Text = operation == OperationKind.Import ? _ui["ImportButton"] : _ui["ExportButton"],
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 MinimumSize = new Size(0, 30),
                 Margin = new Padding(3, 0, 3, 0),
-                Image = LoadEmbeddedImage(string.Equals(commandText, "Import", StringComparison.Ordinal) ? ImportArrowResourceName : ExportArrowResourceName),
+                Image = LoadEmbeddedImage(operation == OperationKind.Import ? ImportArrowResourceName : ExportArrowResourceName),
                 ImageAlign = ContentAlignment.MiddleLeft,
                 TextAlign = ContentAlignment.MiddleRight,
                 TextImageRelation = TextImageRelation.ImageBeforeText,
                 Padding = new Padding(4, 0, 4, 0),
                 Enabled = baseComboBox.Enabled
             };
+            baseComboBox.EnabledChanged += (_, _) => commandButton.Enabled = baseComboBox.Enabled;
             commandButton.Click += (_, _) => ConfirmSelection(operation, baseComboBox, branchComboBox, userNameTextBox, passwordTextBox, groupFilterCheckBox, groupComboBox);
             var buttons = new FlowLayoutPanel
             {
@@ -1450,7 +1455,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         }
 
         private void ConfirmSelection(
-            OneCOperation operation,
+            OperationKind operation,
             ComboBox baseComboBox,
             ComboBox branchComboBox,
             TextBox userNameTextBox,
@@ -1460,7 +1465,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
         {
             SelectedOperation = operation;
             SelectedDatabasePath = (baseComboBox.SelectedItem as OneCInfobase)?.DatabasePath;
-            SelectedBranch = branchComboBox.SelectedItem?.ToString();
+            SelectedBranch = branchComboBox.Enabled ? branchComboBox.SelectedItem as string : null;
             SelectedUserName = userNameTextBox.Text.Trim();
             SelectedPassword = passwordTextBox.Text;
             GroupFilterEnabled = groupFilterCheckBox.Checked;
@@ -1472,6 +1477,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
     private sealed class CommandResultForm : Form
     {
+        private readonly Localization _ui;
         private readonly string _title;
         private readonly IReadOnlyList<CommandStep> _steps;
         private readonly string _workingDirectory;
@@ -1485,13 +1491,16 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
         public int? ExitCode { get; private set; }
 
-        public CommandResultForm(string title, IReadOnlyList<CommandStep> steps, string workingDirectory)
+        public CommandResultForm(Localization ui, string title, IReadOnlyList<CommandStep> steps, string workingDirectory)
         {
+            AutoScaleDimensions = new SizeF(96, 96);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            _ui = ui;
             _title = title;
             _steps = steps;
             _workingDirectory = workingDirectory;
 
-            Text = $"1C tools - {_title} - running";
+            Text = ResultTitle("Running");
             StartPosition = FormStartPosition.CenterParent;
             MinimumSize = new Size(720, 420);
             Size = new Size(980, 640);
@@ -1512,9 +1521,9 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
             _stopButton = new Button
             {
-                Text = "Stop",
-                Width = 90,
-                Height = 28,
+                Text = _ui["Stop"],
+                AutoSize = true,
+                MinimumSize = new Size(90, 28),
                 Anchor = AnchorStyles.Right | AnchorStyles.Top,
                 Enabled = false
             };
@@ -1522,9 +1531,9 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
             _closeButton = new Button
             {
-                Text = "Close",
-                Width = 90,
-                Height = 28,
+                Text = _ui["Close"],
+                AutoSize = true,
+                MinimumSize = new Size(90, 28),
                 Anchor = AnchorStyles.Right | AnchorStyles.Top,
                 DialogResult = DialogResult.OK,
                 Enabled = false
@@ -1533,7 +1542,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             var buttonsPanel = new FlowLayoutPanel
             {
                 Dock = DockStyle.Bottom,
-                Height = 44,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlowDirection = FlowDirection.RightToLeft,
                 Padding = new Padding(8),
                 WrapContents = false
@@ -1549,10 +1559,12 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             FormClosing += CommandResultForm_FormClosing;
         }
 
-        private static string BuildInitialText(string workingDirectory)
+        private string ResultTitle(string status) => $"{_ui["PluginName"]} — {_title} — {_ui[status]}";
+
+        private string BuildInitialText(string workingDirectory)
         {
             var text = new StringBuilder();
-            text.AppendLine($"Working directory: {workingDirectory}");
+            text.AppendLine(_ui.Format("WorkingDirectory", workingDirectory));
             text.AppendLine();
             return text.ToString();
         }
@@ -1580,7 +1592,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
                 if (!step.WaitForExit)
                 {
-                    AppendLine("Started.");
+                    AppendLine(_ui["Started"]);
                 }
             }
 
@@ -1637,7 +1649,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             }
             catch (Exception ex)
             {
-                AppendLine($"Failed to start process: {ex.Message}");
+                AppendLine(_ui.Format("StartFailed", ex.Message));
                 _processIsRunning = false;
                 return -1;
             }
@@ -1699,9 +1711,9 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             _processIsRunning = false;
             _stopButton.Enabled = false;
             _closeButton.Enabled = true;
-            Text = exitCode == 0 ? $"1C tools - {_title} - success" : $"1C tools - {_title} - error";
+            Text = ResultTitle(exitCode == 0 ? "Success" : "Error");
             AppendLine(string.Empty);
-            AppendLine($"Exit code: {exitCode}");
+            AppendLine(_ui.Format("ExitCode", exitCode));
         }
 
         private void StopProcessDueAuthenticationPrompt()
@@ -1712,8 +1724,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             }
 
             _authenticationPromptDetected = true;
-            AppendLine("Authentication is required, but interactive password input is disabled.");
-            AppendLine("Specify a user and password in the plugin window, or use a user with an empty password.");
+            AppendLine(_ui["AuthRequired"]);
+            AppendLine(_ui["AuthHint"]);
 
             if (_process is null || _process.HasExited)
             {
@@ -1726,7 +1738,7 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             }
             catch (Exception ex)
             {
-                AppendLine($"Failed to stop process: {ex.Message}");
+                AppendLine(_ui.Format("StopFailed", ex.Message));
             }
         }
 
@@ -1741,11 +1753,11 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
             try
             {
                 _process.Kill(entireProcessTree: true);
-                AppendLine("Process stop requested.");
+                AppendLine(_ui["StopRequested"]);
             }
             catch (Exception ex)
             {
-                AppendLine($"Failed to stop process: {ex.Message}");
+                AppendLine(_ui.Format("StopFailed", ex.Message));
             }
         }
 
@@ -1759,8 +1771,8 @@ public sealed class OneCIbcmdPlugin : GitPluginBase, IGitPluginForRepository
 
             var answer = MessageBox.Show(
                 this,
-                "The command is still running. Stop it and close the window?",
-                "1C tools",
+                _ui["ConfirmStop"],
+                _ui["PluginName"],
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
 

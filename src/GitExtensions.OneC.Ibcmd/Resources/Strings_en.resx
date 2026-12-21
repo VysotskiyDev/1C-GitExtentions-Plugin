@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="PluginName" xml:space="preserve"><value>1C tools</value></data>
+  <data name="Description" xml:space="preserve"><value>Exports, imports, and applies 1C configuration files from Git Extensions.</value></data>
+  <data name="PlatformPath" xml:space="preserve"><value>1C platform bin path</value></data>
+  <data name="ConfigurationPath" xml:space="preserve"><value>configuration.xml path</value></data>
+  <data name="ImportTab" xml:space="preserve"><value>Import</value></data>
+  <data name="ExportTab" xml:space="preserve"><value>Export</value></data>
+  <data name="ImportButton" xml:space="preserve"><value>Import</value></data>
+  <data name="ExportButton" xml:space="preserve"><value>Export</value></data>
+  <data name="ImportSettings" xml:space="preserve"><value>Import settings</value></data>
+  <data name="ExportSettings" xml:space="preserve"><value>Export settings</value></data>
+  <data name="Repository" xml:space="preserve"><value>Repository</value></data>
+  <data name="FromBase" xml:space="preserve"><value>From infobase</value></data>
+  <data name="ToBranch" xml:space="preserve"><value>To branch</value></data>
+  <data name="FromBranch" xml:space="preserve"><value>From branch</value></data>
+  <data name="ToBase" xml:space="preserve"><value>To infobase</value></data>
+  <data name="GroupFilter" xml:space="preserve"><value>Select from group</value></data>
+  <data name="Authorization" xml:space="preserve"><value>1C authorization</value></data>
+  <data name="User" xml:space="preserve"><value>User</value></data>
+  <data name="Password" xml:space="preserve"><value>Password</value></data>
+  <data name="NoInfobases" xml:space="preserve"><value>No file infobases found</value></data>
+  <data name="CurrentBranch" xml:space="preserve"><value>Current branch</value></data>
+  <data name="ExportTitle" xml:space="preserve"><value>Export to Git</value></data>
+  <data name="ImportTitle" xml:space="preserve"><value>Import and apply</value></data>
+  <data name="ExportDescription" xml:space="preserve"><value>Unload the infobase configuration into repository files.</value></data>
+  <data name="ImportDescription" xml:space="preserve"><value>Load repository files into the infobase, apply the configuration, and open Designer.</value></data>
+  <data name="Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Checkout" xml:space="preserve"><value>Checking out branch {0}…</value></data>
+  <data name="ExportStep" xml:space="preserve"><value>Export configuration…</value></data>
+  <data name="ImportStep" xml:space="preserve"><value>Import configuration…</value></data>
+  <data name="ApplyStep" xml:space="preserve"><value>Apply configuration…</value></data>
+  <data name="DesignerStep" xml:space="preserve"><value>Start Designer…</value></data>
+  <data name="WorkingDirectory" xml:space="preserve"><value>Working directory: {0}</value></data>
+  <data name="Started" xml:space="preserve"><value>Started.</value></data>
+  <data name="StartFailed" xml:space="preserve"><value>Failed to start process: {0}</value></data>
+  <data name="ExitCode" xml:space="preserve"><value>Exit code: {0}</value></data>
+  <data name="AuthRequired" xml:space="preserve"><value>Authentication is required, but interactive password input is disabled.</value></data>
+  <data name="AuthHint" xml:space="preserve"><value>Specify a user and password in the plugin window, or use a user with an empty password.</value></data>
+  <data name="StopFailed" xml:space="preserve"><value>Failed to stop process: {0}</value></data>
+  <data name="StopRequested" xml:space="preserve"><value>Process stop requested.</value></data>
+  <data name="ConfirmStop" xml:space="preserve"><value>The command is still running. Stop it and close the window?</value></data>
+  <data name="Running" xml:space="preserve"><value>running</value></data>
+  <data name="Success" xml:space="preserve"><value>success</value></data>
+  <data name="Error" xml:space="preserve"><value>error</value></data>
+</root>

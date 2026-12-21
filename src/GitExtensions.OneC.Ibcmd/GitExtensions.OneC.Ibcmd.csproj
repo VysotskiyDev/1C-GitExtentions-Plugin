@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Reference Include="System.ComponentModel.Composition">
+      <HintPath>$(GitExtensionsPath)\System.ComponentModel.Composition.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="GitExtensions.Extensibility">
       <HintPath>$(GitExtensionsPath)\GitExtensions.Extensibility.dll</HintPath>
       <Private>false</Private>

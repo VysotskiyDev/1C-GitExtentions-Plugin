@@ -33,7 +33,10 @@ function Resolve-GitExtensionsDirectory {
     $command = Get-Command GitExtensions.exe -CommandType Application -ErrorAction SilentlyContinue
     if ($command) { $candidates += Split-Path -Parent $command.Source }
     foreach ($basePath in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
-        if ($basePath) { $candidates += Join-Path $basePath 'Git Extensions' }
+        if ($basePath) {
+            $candidates += Join-Path $basePath 'Git Extensions'
+            $candidates += Join-Path $basePath 'GitExtensions'
+        }
     }
     $candidates += Join-Path $env:LOCALAPPDATA 'Programs\Git Extensions'
     foreach ($registryPath in @(
@@ -93,7 +96,7 @@ try {
     else { [IO.File]::Move($temporaryFile, $destination) }
     Write-Host $(if ($updating) { 'Плагин успешно обновлён.' } else { 'Плагин успешно установлен.' }) -ForegroundColor Green
     Write-Host "Папка плагина: $destinationDirectory"
-    Write-Host 'Откройте Git Extensions, затем выберите Plugins -> 1C tools.'
+    Write-Host 'Откройте меню плагинов Git Extensions и выберите «Инструменты 1С» или «1C tools».'
 }
 catch {
     $reason = $_.Exception.GetBaseException()

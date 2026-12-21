@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $projectDir = Join-Path $root "src\GitExtensions.OneC.Ibcmd"
 $outputDir = Join-Path $root "artifacts\$Configuration"
-$source = Join-Path $projectDir "OneCIbcmdPlugin.cs"
+$sources = (Get-ChildItem -LiteralPath $projectDir -Filter '*.cs' -File).FullName
 $iconResource = Join-Path $projectDir "Resources\Icons\onec-tools-icon.ico"
 $importArrowResource = Join-Path $projectDir "Resources\Icons\import-arrow.png"
 $exportArrowResource = Join-Path $projectDir "Resources\Icons\export-arrow.png"
@@ -34,6 +34,7 @@ function Resolve-GitExtensionsPath {
 
     if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
         $candidates += Join-Path $env:ProgramFiles "Git Extensions"
+        $candidates += Join-Path $env:ProgramFiles "GitExtensions"
     }
 
     $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
@@ -159,6 +160,22 @@ $versionAttributes = @"
 "@
 [IO.File]::WriteAllText($versionSource, $versionAttributes)
 
+# Compile string-only .resx files into the main DLL, matching the SDK build.
+$translations = foreach ($file in Get-ChildItem (Join-Path $projectDir 'Resources\Strings_*.resx')) {
+    $resource = Join-Path $outputDir ($file.BaseName + '.resources')
+    $writer = [Resources.ResourceWriter]::new($resource)
+    try {
+        $document = [xml][IO.File]::ReadAllText($file.FullName)
+        foreach ($entry in $document.root.data) {
+            $writer.AddResource([string]$entry.name, [string]$entry.value)
+        }
+    }
+    finally {
+        $writer.Dispose()
+    }
+    "/resource:$resource,GitExtensions.OneC.Ibcmd.Resources.$($file.BaseName).resources"
+}
+
 $refs = @()
 $refs += Get-ManagedReference $netRuntime
 $refs += Get-ManagedReference $desktopRuntime
@@ -166,6 +183,10 @@ $refs += "/reference:$(Join-Path $resolvedGitExtensionsPath 'GitExtensions.Exten
 $refs += "/reference:$(Join-Path $resolvedGitExtensionsPath 'GitUIPluginInterfaces.dll')"
 $refs += "/reference:$(Join-Path $resolvedGitExtensionsPath 'System.ComponentModel.Composition.dll')"
 $optimizationFlag = if ($Configuration -eq 'Release') { '/optimize+' } else { '/optimize-' }
+
+# Long SDK paths can exceed the Windows command line limit.
+$referenceFile = Join-Path $outputDir 'references.rsp'
+[IO.File]::WriteAllLines($referenceFile, [string[]]($refs | ForEach-Object { '"' + $_ + '"' }))
 
 & dotnet $csc `
     /target:library `
@@ -177,8 +198,9 @@ $optimizationFlag = if ($Configuration -eq 'Release') { '/optimize+' } else { '/
     "/resource:$iconResource,GitExtensions.OneC.Ibcmd.Resources.Icons.onec-tools-icon.ico" `
     "/resource:$importArrowResource,GitExtensions.OneC.Ibcmd.Resources.Icons.import-arrow.png" `
     "/resource:$exportArrowResource,GitExtensions.OneC.Ibcmd.Resources.Icons.export-arrow.png" `
-    $refs `
-    $source `
+    "@$referenceFile" `
+    $translations `
+    $sources `
     $versionSource
 
 if ($LASTEXITCODE -ne 0) {

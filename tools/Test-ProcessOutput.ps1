@@ -9,13 +9,19 @@ $ErrorActionPreference = 'Stop'
 $taskDesktop = Get-ChildItem (Join-Path (Split-Path -Parent (Get-Command dotnet).Source) 'shared\Microsoft.WindowsDesktop.App') -Directory |
     Where-Object { ([version]$_.Name).Major -eq [Environment]::Version.Major } |
     Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-Add-Type -Path (Join-Path $taskDesktop.FullName 'System.Windows.Forms.dll')
+if ($taskDesktop) {
+    Add-Type -Path (Join-Path $taskDesktop.FullName 'System.Windows.Forms.dll')
+} else {
+    Add-Type -AssemblyName System.Windows.Forms
+}
 foreach ($taskDependency in @('GitExtensions.Extensibility', 'GitUIPluginInterfaces', 'System.ComponentModel.Composition')) {
     [Reflection.Assembly]::LoadFrom((Join-Path $GitExtensionsPath "$taskDependency.dll")) | Out-Null
 }
 $taskAssembly = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $PluginAssembly).Path)
 $taskPlugin = $taskAssembly.GetType('GitExtensions.OneC.Ibcmd.OneCIbcmdPlugin')
 $taskFlags = [Reflection.BindingFlags]'NonPublic,Static'
+$taskLocalization = $taskAssembly.GetType('GitExtensions.OneC.Ibcmd.Localization')
+$taskUi = $taskLocalization.GetMethod('Load', $taskFlags).Invoke($null, @())
 $taskDecoder = $taskPlugin.GetNestedType('ProcessOutputDecoder', [Reflection.BindingFlags]::NonPublic)
 $taskCodePages = @(65001)
 foreach ($taskField in @('OemEncoding', 'AnsiEncoding')) {
@@ -42,7 +48,7 @@ foreach ($taskCodePage in ($taskCodePages | Select-Object -Unique)) {
         # Validate against what this code page can actually represent on this machine.
         $taskExpected = $taskEncoding.GetString($taskEncoding.GetBytes($taskSample))
         foreach ($taskLineEnding in @("`r`n", "`n", '')) {
-            $taskForm = [Activator]::CreateInstance($taskResultType, [object[]]@('Test', $taskSteps, $PWD.Path))
+            $taskForm = [Activator]::CreateInstance($taskResultType, [object[]]@($taskUi, 'Test', $taskSteps, $PWD.Path))
             try {
                 $taskOutput = $taskResultType.GetField('_outputTextBox', [Reflection.BindingFlags]'NonPublic,Instance').GetValue($taskForm)
                 $taskOutput.Clear()
